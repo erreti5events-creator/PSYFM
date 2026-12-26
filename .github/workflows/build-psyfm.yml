@@ -1,0 +1,35 @@
+name: Build PsyFM (macOS VST3 + AU)
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build-mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure (Universal arm64 + x86_64)
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build VST3 + AU
+        run: cmake --build build --config Release --target PsyFM_VST3 PsyFM_AU -j3
+
+      - name: Sign ad-hoc and zip
+        run: |
+          mkdir -p out
+          VST=$(find build -name "PsyFM.vst3" -type d | head -1)
+          AU=$(find build -name "PsyFM.component" -type d | head -1)
+          codesign --force --deep -s - "$VST"
+          codesign --force --deep -s - "$AU"
+          cp -R "$VST" out/
+          cp -R "$AU" out/
+          cd out && ditto -c -k --keepParent PsyFM.vst3 PsyFM-VST3-mac.zip && ditto -c -k --keepParent PsyFM.component PsyFM-AU-mac.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PsyFM-mac
+          path: |
+            out/PsyFM-VST3-mac.zip
+            out/PsyFM-AU-mac.zip
